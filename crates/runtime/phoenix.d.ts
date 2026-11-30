@@ -1640,6 +1640,10 @@ declare namespace Phoenix {
     /// way Discord's member list toggle hides members. The width the user dragged it to comes
     /// back on restore. Available on Desktop Phoenix builds with a recognized sidebar.
     collapseChannels?(): Remover;
+    /// Makes a voice or stage channel in the channel list join on a double click instead of a
+    /// single one until the returned function runs. Other channels still open on one click.
+    /// Available on Windows Desktop Phoenix builds with a recognized channel list.
+    joinVoiceOnDoubleClick?(): Remover;
     /// Keeps the current channel open after forwarding a message to one channel or user, the
     /// way forwarding to several does, until the returned function runs. Discord shows its
     /// "Message forwarded!" toast instead. Available on Desktop Phoenix builds with a

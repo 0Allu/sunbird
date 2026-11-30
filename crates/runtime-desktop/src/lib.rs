@@ -56,6 +56,7 @@ mod sticker;
 mod toolbar;
 mod user_panel;
 mod views;
+mod voice_click;
 
 use std::{
    ffi::c_void,
@@ -299,6 +300,7 @@ pub fn prepare(home: &Path) -> Result<(), Error> {
    }
    feature("spotify", || spotify::install(&ix));
    feature("sidebar", || sidebar::install(&image, &ix));
+   feature("voice_click", || voice_click::install(&image, &ix));
    feature("forward", || forward::install(&ix));
    feature("toolbar", || toolbar::install(&image, &ix));
    feature("badges", || badges::install(&image, &ix));

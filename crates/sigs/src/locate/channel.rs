@@ -1,6 +1,8 @@
 //! The channel sidebar's width, the channel header toolbar's member list
-//! button and the channel list's rows, which `phoenix.ui.collapseChannels`,
-//! `addHeaderButton` and `addChannelDecoration` patch.
+//! button and the channel list's rows.
+//!
+//! `phoenix.ui.collapseChannels`, `addHeaderButton`, `addChannelDecoration` and
+//! `joinVoiceOnDoubleClick` patch them.
 
 use iced_x86::Mnemonic;
 
@@ -498,7 +500,7 @@ pub struct RenderArgs {
    pub app:    usize,
 }
 
-/// Why a build other than Windows reports no channel row.
+/// Why a build other than Windows reports no channel row or row click.
 pub const WINDOWS_ONLY: &str = "Windows only";
 
 /// Finds [`ChannelRow`] from the row's `sidebar-channel` id.
@@ -806,4 +808,102 @@ fn returns_sret(ix: &Index<'_>, steps: &[Step]) -> bool {
    setter_of(ix, steps, returned, kept).is_some_and(|saved| {
       matches!(steps[saved].op, Op::Move { dst, src } if dst == kept && src == sret)
    })
+}
+
+/// The type name `Entity::update` panics with for the workspace, which the
+/// channel list's listeners update.
+const WORKSPACE: &[u8] = b"discord_desktop::workspace::Workspace";
+/// The type name of the channel list's model, which a row click selects in.
+const CHANNEL_LIST_MODEL: &[u8] = b"discord_desktop::ui::sidebar::ChannelListModel";
+/// `call_mut` in the vtable of the `&mut dyn FnMut` that `Entity::update` runs.
+const FN_MUT_CALL: usize = 0x20;
+
+/// The channel list row's click listener.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub struct ChannelClick {
+   /// `fn(&self, &ClickEvent, &mut Window, &mut App)`, which updates the
+   /// `Workspace` to select the row and open or join its channel.
+   pub listener: usize,
+   /// The row's channel id, a `u64` in the listener's `self`.
+   pub channel:  usize,
+}
+
+/// Finds [`ChannelClick`] among the listeners updating the `Workspace`.
+///
+/// Its update closure reaches two functions of the `ChannelListModel`, each
+/// through a shim: one selects the clicked row, the other reads the model to
+/// open the channel. Other listeners only select a row or only read. The
+/// listener hands that closure its `self` plus the channel's offset.
+pub fn channel_click(ix: &Index<'_>) -> Found<ChannelClick> {
+   if ix.isa != (Isa::X86_64 { win64: true }) {
+      return Err(WINDOWS_ONLY.to_owned());
+   }
+   // Type names are pooled without a NUL, so `literal` can miss them.
+   let naming = |name: &[u8]| {
+      let mut starts = ix
+         .text(name)
+         .into_iter()
+         .flat_map(|text| {
+            let loaders = ix.loaders(text..text + 1);
+            loaders.iter().map(|func| func.start).collect::<Vec<_>>()
+         })
+         .collect::<Vec<_>>();
+      starts.sort_unstable();
+      starts.dedup();
+      starts
+   };
+   let models = naming(CHANNEL_LIST_MODEL);
+   let calls = |start: usize| ix.func(start).map(|func| func.calls()).unwrap_or_default();
+   let selects_and_opens = |closure: usize| {
+      let mut reached = calls(closure)
+         .into_iter()
+         .flat_map(calls)
+         .filter(|callee| models.binary_search(callee).is_ok())
+         .collect::<Vec<_>>();
+      reached.sort_unstable();
+      reached.dedup();
+      reached.len() >= 2
+   };
+   let listeners = naming(WORKSPACE)
+      .into_iter()
+      .filter_map(|start| ix.func(start).ok())
+      .filter(|func| {
+         func.loads().into_iter().any(|vtable| {
+            ix.image
+               .read_usize(vtable + FN_MUT_CALL)
+               .is_some_and(|closure| ix.image.is_code(closure) && selects_and_opens(closure))
+         })
+      })
+      .collect::<Vec<_>>();
+   let listener = one("channel row click", &listeners)?;
+   Ok(ChannelClick {
+      listener: listener.start,
+      channel:  self_offset(ix, &listener)?,
+   })
+}
+
+/// The first field `func` takes the address of in its first argument, from
+/// the register it keeps that argument in.
+fn self_offset(ix: &Index<'_>, func: &Func<'_>) -> Found<usize> {
+   let arg = ix.isa.arg(0).ok_or("no first argument register")?;
+   let steps = func.steps();
+   let (at, kept) = steps
+      .iter()
+      .enumerate()
+      .find_map(|(at, step)| {
+         match step.op {
+            Op::Move { dst, src } if src == arg => Some((at, dst)),
+            _ => None,
+         }
+      })
+      .ok_or("channel row click never keeps self")?;
+   steps[at + 1..]
+      .iter()
+      .find_map(|step| {
+         match step.op {
+            Op::Offset { base, offset, .. } if base == kept => usize::try_from(offset).ok(),
+            _ => None,
+         }
+      })
+      .ok_or_else(|| "channel row click never offsets self".to_owned())
 }

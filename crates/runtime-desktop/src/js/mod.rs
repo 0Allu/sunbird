@@ -53,6 +53,7 @@ use crate::{
    },
    sticker,
    toolbar,
+   voice_click,
 };
 
 /// What plugins registered with the desktop UI, kept in the runtime's userdata
@@ -88,6 +89,8 @@ pub struct Desktop<'js> {
    pub collapses:        RefCell<Vec<(u64, String)>>,
    /// `phoenix.ui.stayAfterForward` holds by id and plugin.
    pub forward_stays:    RefCell<Vec<(u64, String)>>,
+   /// `phoenix.ui.joinVoiceOnDoubleClick` holds by id and plugin.
+   pub voice_clicks:     RefCell<Vec<(u64, String)>>,
    /// `phoenix.spotify` holds by id, plugin and tweak.
    pub spotify:          RefCell<Vec<(u64, String, Tweak)>>,
    /// `phoenix.ui.addHeaderButton` handlers by id and plugin.
@@ -143,8 +146,8 @@ fn unload_server_tooltips(registry: &Desktop<'_>, name: &str) {
 /// Drops the accessories, member decorations, server tooltip lines, context
 /// menu actions, open page callbacks, banners, emoji pick handlers, hidden
 /// counts, call idle holds, avatar viewer unlocks, sidebar collapses, forward
-/// stays, header, composer and server list buttons and shortcuts `name`
-/// registered and redraws Discord without them.
+/// stays, voice double clicks, header, composer and server list buttons and
+/// shortcuts `name` registered and redraws Discord without them.
 #[expect(clippy::too_many_lines, reason = "one cleanup per kind of registration")]
 pub fn unload(ctx: &Ctx<'_>, name: &str) {
    let Some(registry) = ctx.userdata::<Desktop<'_>>() else {
@@ -225,6 +228,14 @@ pub fn unload(ctx: &Ctx<'_>, name: &str) {
       let held = plugin == name;
       if held {
          forward::release();
+      }
+      !held
+   });
+
+   registry.voice_clicks.borrow_mut().retain(|(_, plugin)| {
+      let held = plugin == name;
+      if held {
+         voice_click::hold(false);
       }
       !held
    });

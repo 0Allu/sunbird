@@ -104,6 +104,7 @@ use crate::{
    },
    sticker,
    toolbar,
+   voice_click,
 };
 
 #[derive(Clone)]
@@ -1424,6 +1425,38 @@ fn stay_after_forward<'js>(ctx: &Ctx<'js>, plugin: &str) -> rquickjs::Result<Fun
    })
 }
 
+/// `phoenix.ui.joinVoiceOnDoubleClick`: a voice channel in the channel list
+/// joins on a double click while any plugin holds it.
+fn join_voice_on_double_click<'js>(
+   ctx: &Ctx<'js>,
+   plugin: &str,
+) -> rquickjs::Result<Function<'js>> {
+   static NEXT_HOLD: AtomicU64 = AtomicU64::new(1);
+
+   let Some(registry) = ctx.userdata::<Desktop<'js>>() else {
+      return noop_handle(ctx);
+   };
+   if !voice_click::hold(true) {
+      return noop_handle(ctx);
+   }
+   let hold = NEXT_HOLD.fetch_add(1, Ordering::Relaxed);
+   registry
+      .voice_clicks
+      .borrow_mut()
+      .push((hold, plugin.to_owned()));
+   Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
+      let Some(registry) = ctx.userdata::<Desktop<'js>>() else {
+         return;
+      };
+      let mut holds = registry.voice_clicks.borrow_mut();
+      let before = holds.len();
+      holds.retain(|(held, _)| *held != hold);
+      if holds.len() != before {
+         voice_click::hold(false);
+      }
+   })
+}
+
 fn hold_spotify<'js>(
    ctx: &Ctx<'js>,
    plugin: &str,
@@ -2440,6 +2473,15 @@ pub fn desktop_ui_object<'js>(ctx: &Ctx<'js>, plugin: &str) -> rquickjs::Result<
          "collapseChannels",
          Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
             collapse_channels(&ctx, &collapse_owner)
+         })?,
+      )?;
+   }
+   if voice_click::ready() {
+      let voice_owner = plugin.to_owned();
+      ui.set(
+         "joinVoiceOnDoubleClick",
+         Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
+            join_voice_on_double_click(&ctx, &voice_owner)
          })?,
       )?;
    }

@@ -98,6 +98,7 @@ The bundled plugins live in [`plugins/`](plugins/). CI bundles them with esbuild
 | [`no-pending-count`](plugins/no-pending-count) | Hides the badge counts of incoming friend requests and message requests (Desktop) |
 | [`no-profile-themes`](plugins/no-profile-themes) | Strips profile themes, effects, avatar decorations, and name styles |
 | [`taptap`](plugins/taptap) | Double-tap a message to reply, or your own to edit |
+| [`voice-double-click`](plugins/voice-double-click) | Joins voice channels on a double click instead of a single click, to prevent misclicks (Desktop Phoenix on Windows) |
 
 </details>
 

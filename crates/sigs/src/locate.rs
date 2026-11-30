@@ -627,6 +627,24 @@ pub const LOCATORS: &[Locator] = &[
    },
    #[cfg(desktop_locators)]
    Locator {
+      name:     "channel row click",
+      families: DESKTOP,
+      run:      |ix| {
+         match channel::channel_click(ix) {
+            Ok(found) => {
+               Ok(format!(
+                  "{}, channel +{:#x}",
+                  hookable(ix, found.listener)?,
+                  found.channel
+               ))
+            },
+            Err(err) if err == channel::WINDOWS_ONLY => Ok(err),
+            Err(err) => Err(err),
+         }
+      },
+   },
+   #[cfg(desktop_locators)]
+   Locator {
       name:     "channel row",
       families: DESKTOP,
       run:      |ix| {
